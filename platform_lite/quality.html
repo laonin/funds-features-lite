@@ -1,0 +1,33 @@
+<!doctype html><html lang="zh-Hant"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>資金事件 · 特徵品質報告</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f3f6f8;color:#142a38;font:15px/1.65 system-ui,sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:1100px;margin:auto;padding:48px 22px}header{border-top:4px solid #14665b;padding-top:22px}
+h1{font-size:clamp(25px,4vw,36px);letter-spacing:.02em;margin:4px 0}h2{font-size:19px;margin:32px 0 10px}p,small{color:#4e6370}
+p{margin:8px 0}section{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-top:28px}
+article,.panel,pre{background:white;border:1px solid #dbe4e9;border-radius:10px;overflow:auto}
+article{padding:16px 20px;color:#506977}strong{display:block;font-size:29px;color:#142a38}
+table{width:100%;border-collapse:collapse;white-space:nowrap;text-align:right;font-size:14px}
+td,th{padding:14px;border-bottom:1px solid #e7edef}th:first-child{text-align:left}
+thead{background:#e9f0f3;color:#455e6c}tbody th{font:14px monospace}
+b{padding:4px 10px;border-radius:5px;font-size:13px}.ok,.PASS{color:#096859}.ok{background:#ddf4ea}
+.warn{background:#fff0d3;color:#995105}.bad,.FAIL{color:#af2b2b}.bad{background:#fce4de}
+.scale{width:85px;height:7px;display:inline-block;vertical-align:middle;background:#e7eef1;border-radius:4px;margin-right:12px;text-align:left;overflow:hidden}
+i{height:100%;display:block;background:currentColor!important}pre{padding:15px}
+footer{margin-top:18px;font-size:13px;color:#47616e}@media(max-width:680px){main{padding:20px 12px}section{grid-template-columns:repeat(2,1fr)}article{padding:12px}}
+</style>
+<main>
+<header><small>合成資料　/　UTC</small><h1>資金事件特徵品質報告</h1>
+<p>基準 {{baseline}}　→　比較 {{current}}</p></header>
+<section><article>獨立對賬<strong class="{{status}}">{{status}}</strong></article>
+<article>預期特徵值<strong>{{expected_cells}}</strong></article>
+<article>對賬差異<strong>{{mismatches}}</strong></article>
+<article>漂移提醒<strong>{{drift_alerts}}</strong></article></section>
+<h2>各特徵品質</h2>
+<div class="panel"><table><thead><tr><th>特徵與版本</th><th>缺列</th><th>空值率</th><th>樣本數 · 前 / 後</th><th>PSI</th><th>狀態</th></tr></thead>
+<tbody>{{ROWS}}</tbody></table></div>
+<footer>空值率涵蓋 {{snapshots}} 個時點，包含缺列。PSI 比較首末時點，達 {{psi_threshold}} 提醒，色條在 1 封頂。漂移不代表計算錯誤。<br>
+示例生成器刻意在最後 50 分鐘增加部分合成帳號的提現事件。數值不代表真實資金或風險。</footer>
+{{DETAILS}}
+</main></html>
