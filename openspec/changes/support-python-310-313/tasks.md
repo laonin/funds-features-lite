@@ -12,7 +12,7 @@
 ## 3. CI 四版本矩陣與多版本整合驗證
 
 - [x] 3.1 更新 `.github/workflows/verify.yml` 為 Python `3.10`、`3.11`、`3.12`、`3.13` 矩陣（`fail-fast: false`，涵蓋啟動器引導、單元測試、一鍵 Demo、精確查詢與稽核驗收），並在本機多版本 Python（3.10–3.13）實跑 `run.py test` 與 `run.py` 驗證產出不變（100 帳號、25 快照、15,000 值、`mismatches=0`）。
-- [ ] 3.2 推送變更並觸發 GitHub Actions `Verify synthetic feature store` 工作流，確認 3.10、3.11、3.12、3.13 四個矩陣作業全綠通過。
+- [x] 3.2 推送變更並觸發 GitHub Actions `Verify synthetic feature store` 工作流，確認 3.10、3.11、3.12、3.13 四個矩陣作業全綠通過。
 
 ## Workflow follow-up
 
