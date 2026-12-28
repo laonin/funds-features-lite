@@ -6,13 +6,13 @@ Python、pandas、NumPy、SQLite を使って暗号資産の資金セキュリ�
 
 ## ワンコマンド実行
 
-展開または clone 後にプロジェクトのルートディレクトリへ移動し、Python 3.10 以上（3.12 で動作確認済み）で実行します。
+展開または clone 後にプロジェクトのルートディレクトリへ移動し、Python 3.10〜3.13（CI マトリクスで 3.10、3.11、3.12、3.13 を検証済み）で実行します。
 
 ```bash
 python run.py
 ```
 
-Linux で `python3` のみ利用できる場合は `python3 run.py` を使用してください。互換性のある pandas と NumPy がすでに導入されている場合はオフラインで実行されます。依存パッケージが不足している場合、ランチャーは標準ライブラリの `venv` でプロジェクト内に `.venv` を作成し、`pip` 経由で `requirements.txt` をインストールします（初回インストール時には利用可能なパッケージソースおよび `venv` モジュールが必要です）。プロジェクト専用の環境での実行を推奨します。
+Linux で `python3` のみ利用できる場合は `python3 run.py` を使用してください。互換性のある pandas と NumPy がすでに導入されている場合はオフラインで実行されます。依存パッケージが不足している場合、ランチャーは標準ライブラリの `venv` でマイナーバージョンごとに分離された `.venv/py<major><minor>` を作成し、`pip` 経由で `requirements.txt` をインストールします（初回インストール時には利用可能なパッケージソースおよび `venv` モジュールが必要です）。プロジェクト専用の環境での実行を推奨します。
 
 デフォルトのシード値は 73、事前に既知の架空アカウント数は 100 です。最初の 24 時間はウォームアップ期間とし、その後 2 時間ごとにマテリアライズして両端を含む計 25 時点を生成します。6 特徴量で合計 15,000 個の特徴量値が出力されます。突合検証（reconciliation）は PASS となる想定ですが、ジェネレーターが意図的に出金スパイクを模倣しているため、ドリフト警告が同時に発生することがあります。自動リスク制御の意思決定は行いません。
 
@@ -103,4 +103,4 @@ with closing(sqlite3.connect(":memory:")) as db:
 
 ## 開発規約
 
-OpenSpec の変更記録は `openspec/changes/add-funds-features` にあります。コミット前に `python run.py test`、`python run.py`、`git diff --check` を実行してください。GitHub Actions ワークフローは pull request または手動実行時のみ動作し、リポジトリの読み取り権限のみを使用します。公開権限や取引権限は一切ありません。
+OpenSpec の主仕様は `openspec/specs/funds-features/spec.md`、変更とアーカイブは `openspec/changes/` にあります。コミット前に `python run.py test`、`python run.py`、`git diff --check` を実行してください。GitHub Actions ワークフローは pull request または手動実行時のみ動作し、リポジトリの読み取り権限のみを使用します。公開権限や取引権限は一切ありません。

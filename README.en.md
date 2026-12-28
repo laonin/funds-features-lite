@@ -6,13 +6,13 @@ A lightweight prototype built with Python, pandas, NumPy, and SQLite to simulate
 
 ## One Command
 
-After extracting or cloning the repository, navigate to the project root and run with Python 3.10+ (tested on 3.12):
+After extracting or cloning the repository, navigate to the project root and run with Python 3.10–3.13 (verified in CI across 3.10, 3.11, 3.12, and 3.13):
 
 ```bash
 python run.py
 ```
 
-On Linux systems where only `python3` is available, run `python3 run.py`. When compatible pandas and NumPy versions are already installed, execution runs offline. If dependencies are missing, the launcher creates `.venv` inside the project via the standard-library `venv` module and installs `requirements.txt` via `pip` (first-time setup requires an accessible package index and the `venv` module). Running inside a project-dedicated environment is recommended.
+On Linux systems where only `python3` is available, run `python3 run.py`. When compatible pandas and NumPy versions are already installed, execution runs offline. If dependencies are missing, the launcher creates a minor-version-isolated `.venv/py<major><minor>` directory via the standard-library `venv` module and installs `requirements.txt` via `pip` (first-time setup requires an accessible package index and the `venv` module). Running inside a project-dedicated environment is recommended.
 
 The default run uses seed `73` and `100` pre-known synthetic accounts. The first 24 hours serve as a warm-up period, followed by materialization every 2 hours for `25` instants inclusive of both endpoints, producing `15,000` values across `6` features. Full reconciliation is expected to `PASS`; drift alerts may appear concurrently because the synthetic generator intentionally simulates withdrawal spikes. No automated risk decisions are taken.
 
@@ -103,4 +103,4 @@ You can also load custom synthetic data with matching columns via `pd.read_csv` 
 
 ## Engineering Conventions
 
-The OpenSpec change lives under `openspec/changes/add-funds-features`. Before committing, run `python run.py test`, `python run.py`, and `git diff --check`. GitHub Actions runs only on pull requests or manual dispatch with read-only repository permissions; there are no publishing or trading permissions.
+The OpenSpec main specification lives at `openspec/specs/funds-features/spec.md`, with changes and archives under `openspec/changes/`. Before committing, run `python run.py test`, `python run.py`, and `git diff --check`. GitHub Actions runs only on pull requests or manual dispatch with read-only repository permissions; there are no publishing or trading permissions.

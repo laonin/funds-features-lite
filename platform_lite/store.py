@@ -3,6 +3,7 @@ from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from numbers import Integral
 from pathlib import Path
+import re
 import sqlite3
 
 import pandas as pd
@@ -11,15 +12,26 @@ from .synthetic import COLUMNS
 
 EPOCH = datetime(1970, 1, 1, tzinfo=timezone.utc)
 US = 1_000_000
+ISO_RE = re.compile(
+    r"^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2}(?::\d{2})?)"
+    r"(?:\.(\d+))?(Z|[+-]\d{2}:\d{2}(?::\d{2})?)$"
+)
 
 
 def micros(value):
     if isinstance(value, str):
-        import re
         # pd.Timestamp may silently truncate very long fractions.
         if re.search(r"[.,]\d{7,}", value):
             raise ValueError("timestamps support at most 6 fractional digits")
-        value = datetime.fromisoformat(value.replace("Z", "+00:00"))
+        match = ISO_RE.fullmatch(value)
+        if not match:
+            raise ValueError("expected extended ISO 8601 timestamp with UTC offset")
+        date_part, time_part, frac, tz_part = match.groups()
+        if len(time_part) == 5:
+            time_part += ":00"
+        frac_part = f".{frac.ljust(6, '0')}" if frac else ""
+        tz_norm = "+00:00" if tz_part == "Z" else tz_part
+        value = datetime.fromisoformat(f"{date_part}T{time_part}{frac_part}{tz_norm}")
     if not isinstance(value, datetime) or pd.isna(value) or value.utcoffset() is None:
         raise ValueError("expected ISO 8601 timestamp with UTC offset")
     if getattr(value, "nanosecond", 0):

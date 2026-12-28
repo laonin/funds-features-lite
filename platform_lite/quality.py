@@ -13,6 +13,18 @@ KEYS = ["account_id", "asof_us", "name", "version"]
 PSI_THRESHOLD = 0.20
 
 
+def _json_scalar(value):
+    if value is None or pd.isna(value):
+        return None
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, (int, np.integer)):
+        return int(value)
+    if isinstance(value, (float, np.floating)):
+        return float(value)
+    return value if isinstance(value, str) else str(value)
+
+
 def reference(db):
     """Use pandas filtering/groupby, not the production SQL aggregation."""
     cohort = [x[0] for x in db.execute("SELECT account_id FROM accounts ORDER BY 1")]
@@ -37,7 +49,8 @@ def reference(db):
 
 def psi(base, now):
     """Fixed baseline thresholds; one extra overflow bin even for constant samples."""
-    a, b = base.dropna().to_numpy(dtype=float), now.dropna().to_numpy(dtype=float)
+    a = pd.to_numeric(base, errors="coerce").dropna().to_numpy(dtype=float)
+    b = pd.to_numeric(now, errors="coerce").dropna().to_numpy(dtype=float)
     if not len(a) or not len(b):
         return None, []
     cuts = np.unique(np.quantile(a, np.arange(1, 11) / 10))
@@ -53,10 +66,15 @@ def psi(base, now):
 
 def audit(db):
     expected, ticks = reference(db)
-    actual = pd.read_sql_query("SELECT * FROM snapshots", db, dtype_backend="numpy_nullable")
+    rows = db.execute("SELECT account_id, asof_us, name, version, value FROM snapshots").fetchall()
+    actual = pd.DataFrame([r[:4] for r in rows], columns=KEYS)
+    actual["value"] = pd.Series([r[4] for r in rows], dtype=object)
     joined = expected.merge(actual, how="outer", on=KEYS, indicator=True, validate="1:1")
-    diff = joined.loc[(joined["_merge"] != "both") | joined["value"].isna()
-                      | joined["expected"].ne(joined["value"]).fillna(True)]
+    matched = [
+        merge == "both" and type(val) is int and val == exp
+        for merge, exp, val in zip(joined["_merge"], joined["expected"], joined["value"])
+    ]
+    diff = joined.loc[[not ok for ok in matched]]
     examples = []
     for _, row in diff.head(12).iterrows():
         reason = {"left_only": "missing", "right_only": "unexpected",
@@ -64,7 +82,7 @@ def audit(db):
         examples.append(dict(account=row.account_id, as_of=iso(row.asof_us),
                              feature=f"{row['name']}@v{row.version}", reason=reason,
                              expected=None if pd.isna(row.expected) else int(row.expected),
-                             stored=None if pd.isna(row.value) else row.value))
+                             stored=_json_scalar(row.value)))
     metrics = []
     grid = joined.loc[joined["_merge"] != "right_only"]
     for (name, version), part in grid.groupby(["name", "version"], sort=True):

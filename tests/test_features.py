@@ -11,6 +11,7 @@ from platform_lite.definitions import Feature
 from platform_lite.quality import audit, psi, write_report
 from platform_lite.store import initialize, iso, lookup, materialize, micros, reader
 from platform_lite.synthetic import COLUMNS, generate
+import run as launcher
 
 T = datetime(2026, 1, 2, tzinfo=timezone.utc)
 A = "SIM-A"
@@ -89,8 +90,10 @@ class StoreTest(unittest.TestCase):
 
     def test_time_validation(self):
         self.assertEqual(micros("2026-01-02T08:00:00+08:00"), micros(T))
+        self.assertEqual(micros("2026-01-02T00:00:00.5Z"), micros(T + timedelta(milliseconds=500)))
         self.assertEqual(micros(iso(micros(T+EPS))), micros(T+EPS))
-        for invalid in ("2026-01-02T00:00", "2026-01-02T00:00:00.0000001Z", pd.NaT):
+        for invalid in ("2026-01-02T00:00", "2026-01-02T00:00:00.0000001Z",
+                        "20260102T000000Z", "2026-W01-5T00:00:00Z", pd.NaT):
             with self.assertRaises(ValueError):
                 micros(invalid)
 
@@ -109,7 +112,19 @@ class StoreTest(unittest.TestCase):
             lookup(self.db, B, T)
         with TemporaryDirectory() as tmp:
             write_report(report, tmp)
-            self.assertEqual(json.loads((Path(tmp)/"quality.json").read_text())["mismatches"], 6)
+            payload = json.loads((Path(tmp)/"quality.json").read_text(encoding="utf-8"))
+            self.assertEqual(payload["mismatches"], 6)
+            self.assertTrue(all(r["stored"] is None or type(r["stored"]) is int
+                                for r in report["differences"]))
+        with self.db:
+            self.db.execute("UPDATE snapshots SET value=1.5 WHERE name='incoming' AND account_id=?", (A,))
+            self.db.execute("UPDATE snapshots SET value='bad' WHERE name='incoming' AND account_id=?", (B,))
+        corrupt_report = audit(self.db)
+        with TemporaryDirectory() as tmp:
+            write_report(corrupt_report, tmp)
+            corrupt_json = json.loads((Path(tmp)/"quality.json").read_text(encoding="utf-8"))
+            stored_vals = {r["stored"] for r in corrupt_json["differences"] if r["feature"] == "incoming@v1"}
+            self.assertEqual(stored_vals, {1.5, "bad"})
 
     def test_missing_entire_grid(self):
         self.db.execute("DELETE FROM snapshots")
@@ -169,8 +184,26 @@ class ValidationTest(unittest.TestCase):
         initialize(db, accounts, frames)
         materialize(db, ticks)
         report = audit(db)
+        self.assertEqual(len(accounts), 100)
+        self.assertEqual(report["snapshots"], 25)
         self.assertEqual(report["expected_cells"], 15000)
         self.assertEqual(report["mismatches"], 0)
         self.assertEqual(report["null_rate"], 0)
         self.assertTrue(any(m["drift"] and m["feature"] == "withdraw_count_1h@v1"
                             for m in report["features"]))
+
+    def test_launcher_bounds_and_venv_isolation(self):
+        for py in ((3, 10), (3, 11), (3, 12)):
+            self.assertTrue(launcher.deps_ready("2.2.0", "1.26.0", py))
+            self.assertFalse(launcher.deps_ready("2.1.4", "1.26.0", py))
+            self.assertFalse(launcher.deps_ready("2.2.3", "1.25.2", py))
+        self.assertFalse(launcher.deps_ready("2.2.2", "2.1.0", (3, 13)))
+        self.assertFalse(launcher.deps_ready("2.2.3rc1", "2.1.0", (3, 13)))
+        self.assertFalse(launcher.deps_ready("2.2.3", "2.0.2", (3, 13)))
+        self.assertTrue(launcher.deps_ready("2.2.3", "2.1.0", (3, 13)))
+        self.assertTrue(launcher.deps_ready("3.0.3", "2.4.6", (3, 13)))
+        self.assertFalse(launcher.deps_ready("4.0.0rc1", "2.2.0", (3, 12)))
+        self.assertFalse(launcher.deps_ready("2.3.3", "3.0.0rc1", (3, 12)))
+        root = Path("/tmp/demo")
+        self.assertNotEqual(launcher.venv_dir(root, (3, 10)), launcher.venv_dir(root, (3, 13)))
+        self.assertEqual(launcher.venv_dir(root, (3, 13)).name, "py313")

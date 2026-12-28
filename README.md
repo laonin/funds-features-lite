@@ -6,13 +6,13 @@
 
 ## 一條命令
 
-解壓或 clone 後進入專案根目錄，使用 Python 3.10+（已測試 3.12）。
+解壓或 clone 後進入專案根目錄，使用 Python 3.10–3.13（CI 矩陣已驗證 3.10、3.11、3.12、3.13）。
 
 ```bash
 python run.py
 ```
 
-Linux 若只有 python3，可改用 `python3 run.py`。已有相容 pandas 和 NumPy 時離線執行。缺少依賴時啟動器會以標準庫 venv 在專案建立 .venv，透過 pip 安裝 requirements.txt，首次安裝需要可用的套件來源及 venv 模組。建議在專案專用環境執行。
+Linux 若只有 python3，可改用 `python3 run.py`。已有相容 pandas 和 NumPy 時離線執行。缺少依賴時啟動器會以標準庫 venv 在專案建立按次版本隔離的 `.venv/py<major><minor>`，透過 pip 安裝 requirements.txt，首次安裝需要可用的套件來源及 venv 模組。建議在專案專用環境執行。
 
 預設種子 73，100 個事先已知的虛構帳號。前 24 小時為預熱期，接下來每 2 小時物化一次，包含首尾共 25 個時點。6 個特徵共 15,000 個值。預期對賬 PASS，因生成器刻意模擬提現突增，漂移提醒可以同時存在。沒有自動風控決策。
 
@@ -103,4 +103,4 @@ with closing(sqlite3.connect(":memory:")) as db:
 
 ## 工程約定
 
-OpenSpec 變更位於 openspec/changes/add-funds-features。提交前執行 `python run.py test`、`python run.py` 和 `git diff --check`。GitHub Actions 配置只在 pull request 或手動觸發時運行，僅需讀取倉庫。沒有任何發佈或交易權限。
+OpenSpec 主規格位於 openspec/specs/funds-features/spec.md，變更與歸檔位於 openspec/changes/。提交前執行 `python run.py test`、`python run.py` 和 `git diff --check`。GitHub Actions 配置只在 pull request 或手動觸發時運行，僅需讀取倉庫。沒有任何發佈或交易權限。
