@@ -14,7 +14,7 @@
 
 - [x] 3.1 加固 `platform_lite/cli.py` 與 `platform_lite/store.py` 的跨平台行為：確保所有 SQLite 讀寫連線在 `Path.replace` 前完整關閉、維持預設 rollback journal 模式避免鎖檔殘留，並加固 CLI 標準輸出在非 UTF-8 終端編碼（如 `cp950`/`cp1252`）下輸出非 ASCII 識別字或路徑時不拋出 `UnicodeEncodeError`；在 `tests/test_features.py` 新增重複覆寫發佈、含空白與非 ASCII 字元路徑之唯讀 `reader()` 查詢，以及受限編碼子進程輸出測試，執行 `python run.py test` 驗證通過。
 - [x] 3.2 更新 `.github/workflows/verify.yml` 為 6 作業跨平台矩陣（`fail-fast: false`：`ubuntu-latest` × Python `3.10`/`3.11`/`3.12`/`3.13`、`windows-latest` × Python `3.13`、`macos-15-intel` × Python `3.12`），涵蓋 `run.py` 無預裝依賴引導、`pip install .` 與 `features-lite` 命令列執行、外部資料集 `build` 驗證及預設 Demo 不變量（100 帳號、25 快照、15,000 值、`mismatches=0`），執行 `openspec validate --all --strict`、`git diff --check`、`python run.py test` 與 `python run.py` 驗證本地全數通過。
-- [ ] 3.3 提交並推送變更至遠端分支，觸發 GitHub Actions `Verify synthetic feature store` 工作流，確認 Linux（3.10–3.13）、Windows（3.13）與 macOS（3.12）共 6 個矩陣作業全綠通過。
+- [x] 3.3 提交並推送變更至遠端分支，觸發 GitHub Actions `Verify synthetic feature store` 工作流，確認 Linux（3.10–3.13）、Windows（3.13）與 macOS（3.12）共 6 個矩陣作業全綠通過。
 
 ## Workflow follow-up
 
