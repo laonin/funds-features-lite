@@ -6,8 +6,8 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from .definitions import TABLES
-from .store import iso, registry
+from .definitions import FUNDS_DATASET, int64
+from .store import dataset_registry, iso, registry
 
 KEYS = ["account_id", "asof_us", "name", "version"]
 PSI_THRESHOLD = 0.20
@@ -26,25 +26,53 @@ def _json_scalar(value):
 
 
 def reference(db):
-    """Use pandas filtering/groupby, not the production SQL aggregation."""
+    """Independently filter event frames and aggregate with exact Python values."""
     cohort = [x[0] for x in db.execute("SELECT account_id FROM accounts ORDER BY 1")]
     times = [x[0] for x in db.execute("SELECT asof_us FROM ticks ORDER BY 1")]
     if not times:
         raise ValueError("no snapshots to audit")
-    frames = {table: pd.read_sql_query(f"SELECT * FROM {table}", db) for table in TABLES}
+    dataset = dataset_registry(db)
+    frames = {table.name: pd.read_sql_query(f'SELECT * FROM "{table.name}"', db)
+              for table in dataset.tables}
     specs = registry(db)
     records = []
     for t in times:
         for f in specs:
-            events = frames[f.table]
+            table = dataset.table(f.table)
+            events = frames[table.name]
             age = t - events["event_us"]
             selected = events.loc[(events["known_us"] <= t) & (age > 0)
                                   & (age <= f.window_s * 1_000_000)]
-            grouped = selected.groupby("account_id")["units"]
-            result = grouped.size() if f.agg == "count" else grouped.agg(f.agg)
+            for predicate in f.filters:
+                column = table.column(predicate.column)
+                values = predicate.value if predicate.op == "in" else (predicate.value,)
+                parsed = [column.parse(v) for v in values]
+                if predicate.op == "eq":
+                    selected = selected.loc[selected[predicate.column].eq(parsed[0])]
+                elif predicate.op == "ne":
+                    selected = selected.loc[selected[predicate.column].ne(parsed[0])]
+                else:
+                    selected = selected.loc[selected[predicate.column].isin(parsed)]
+            measure = f.measure or ("units" if table.column("units") else None)
             for account in cohort:
-                records.append((account, t, f.name, f.version, int(result.get(account, 0))))
-    return pd.DataFrame(records, columns=KEYS + ["expected"]), times
+                rows = selected.loc[selected["account_id"] == account]
+                values = rows[measure].tolist() if measure else []
+                if f.agg == "count":
+                    value = len(rows)
+                elif f.agg == "count_distinct":
+                    value = len(set(values))
+                elif not values:
+                    value = f.empty_value
+                elif f.agg == "sum":
+                    value = int64(sum(int(v) for v in values))
+                elif f.agg == "min":
+                    value = min(values)
+                else:
+                    value = max(values)
+                records.append((account, t, f.name, f.version, value))
+    result = pd.DataFrame.from_records([row[:4] for row in records], columns=KEYS)
+    result["expected"] = pd.Series([row[4] for row in records], dtype=object)
+    return result, times
 
 
 def psi(base, now):
@@ -67,37 +95,49 @@ def psi(base, now):
 def audit(db):
     expected, ticks = reference(db)
     rows = db.execute("SELECT account_id, asof_us, name, version, value FROM snapshots").fetchall()
-    actual = pd.DataFrame([r[:4] for r in rows], columns=KEYS)
-    actual["value"] = pd.Series([r[4] for r in rows], dtype=object)
-    joined = expected.merge(actual, how="outer", on=KEYS, indicator=True, validate="1:1")
-    matched = [
-        merge == "both" and type(val) is int and val == exp
-        for merge, exp, val in zip(joined["_merge"], joined["expected"], joined["value"])
-    ]
-    diff = joined.loc[[not ok for ok in matched]]
+    actual = {tuple(row[:4]): row[4] for row in rows}
+    expected_values = {tuple(row[:4]): row[4] for row in expected.itertuples(index=False, name=None)}
+    nullable = {f.key: f.empty_value is None for f in registry(db)}
+    failures = []
+    for key in sorted(set(expected_values) | set(actual)):
+        exp = expected_values.get(key)
+        value = actual.get(key)
+        feature_key = f"{key[2]}@v{key[3]}"
+        if key not in actual:
+            reason = "missing"
+        elif key not in expected_values:
+            reason = "unexpected"
+        elif value is None:
+            reason = None if exp is None and nullable[feature_key] else "null"
+        elif type(value) is not type(exp) or value != exp:
+            reason = "different"
+        else:
+            reason = None
+        if reason:
+            failures.append((key, exp, value, reason))
     examples = []
-    for _, row in diff.head(12).iterrows():
-        reason = {"left_only": "missing", "right_only": "unexpected",
-                  "both": "null" if pd.isna(row.value) else "different"}[row["_merge"]]
-        examples.append(dict(account=row.account_id, as_of=iso(row.asof_us),
-                             feature=f"{row['name']}@v{row.version}", reason=reason,
-                             expected=None if pd.isna(row.expected) else int(row.expected),
-                             stored=_json_scalar(row.value)))
+    for key, exp, value, reason in failures[:12]:
+        examples.append(dict(account=key[0], as_of=iso(key[1]),
+                             feature=f"{key[2]}@v{key[3]}", reason=reason,
+                             expected=_json_scalar(exp), stored=_json_scalar(value)))
     metrics = []
-    grid = joined.loc[joined["_merge"] != "right_only"]
-    for (name, version), part in grid.groupby(["name", "version"], sort=True):
-        first = part.loc[part.asof_us == ticks[0], "value"]
-        last = part.loc[part.asof_us == ticks[-1], "value"]
+    for (name, version), part in expected.groupby(["name", "version"], sort=True):
+        keys = [tuple(row[:4]) for row in part.itertuples(index=False, name=None)]
+        first = pd.Series([actual.get(key) for key in keys if key[1] == ticks[0]])
+        last = pd.Series([actual.get(key) for key in keys if key[1] == ticks[-1]])
         score, cuts = psi(first, last) if len(ticks) > 1 else (None, [])
-        metrics.append(dict(feature=f"{name}@v{version}", cells=len(part),
-                            missing=int(part["_merge"].eq("left_only").sum()),
-                            null_rate=float(part.value.isna().mean()),
+        values = [actual.get(key) for key in keys]
+        metrics.append(dict(feature=f"{name}@v{version}", cells=len(keys),
+                            missing=sum(key not in actual for key in keys),
+                            null_rate=sum(value is None for value in values) / len(keys),
                             psi=score, baseline_cuts=cuts, baseline_n=int(first.count()),
                             current_n=int(last.count()), drift=score is not None and score >= PSI_THRESHOLD))
-    return dict(status="FAIL" if len(diff) else "PASS", synthetic=True,
+    grid_values = [actual.get(key) for key in expected_values]
+    return dict(status="FAIL" if failures else "PASS", synthetic=dataset_registry(db) == FUNDS_DATASET,
                 baseline=iso(ticks[0]), current=iso(ticks[-1]), snapshots=len(ticks),
-                expected_cells=len(expected), stored_cells=len(actual), mismatches=len(diff),
-                null_rate=float(grid.value.isna().mean()), psi_threshold=PSI_THRESHOLD,
+                expected_cells=len(expected), stored_cells=len(actual), mismatches=len(failures),
+                null_rate=sum(value is None for value in grid_values) / len(grid_values),
+                psi_threshold=PSI_THRESHOLD,
                 drift_alerts=sum(m["drift"] for m in metrics),
                 features=metrics, differences=examples)
 

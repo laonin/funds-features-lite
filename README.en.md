@@ -25,6 +25,28 @@ The default run uses seed `73` and `100` pre-known synthetic accounts. The first
 
 Rerunning the demo overwrites artifacts with the same filenames. Use `python run.py demo --seed 19 --out out/experiment` to isolate experiments; all other data commands accept the same `--out` option.
 
+## Package and External Datasets
+
+Install with `pip install .`, then use `features-lite demo` or `features-lite build --config dataset.json --out custom-out`. The same build command works through `python run.py build`. Subsequent `features-lite query 001 2026-01-02T00:00:00Z --out custom-out`, `backfill`, and `audit` commands read the stored dataset definitions without the config file. Relative input paths resolve from the config file's directory.
+
+Example `dataset.json` for an `orders.csv` with columns `order_id,customer_id,occurred_at,visible_at,amount`:
+
+```json
+{
+  "entity_key": "customer_id",
+  "cohort": ["001", "002"],
+  "tables": [{"name": "orders", "path": "orders.csv",
+              "event_id_column": "order_id", "entity_column": "customer_id",
+              "event_time_column": "occurred_at", "available_at_column": "visible_at",
+              "columns": [{"name": "amount", "kind": "decimal", "scale": 2}]}],
+  "features": [{"name": "order_total", "table": "orders", "window_s": 3600,
+                "agg": "sum", "measure": "amount"}],
+  "cutoffs": ["2026-01-02T00:00:00Z"]
+}
+```
+
+`cohort` can also be `{"path":"entities.csv","column":"customer_id"}`; event files can be CSV or JSONL. Text IDs retain leading zeros. Numeric input is validated against its declared type and scale. Aggregations include `count`, `sum`, `min`, `max`, and `count_distinct`; structured filters support `eq`, `ne`, and `in`. For empty `min`/`max` windows, set `"empty_value": null` if desired.
+
 ## Query, Backfill, and Reconciliation
 
 ```bash
@@ -56,7 +78,7 @@ The account cohort must be known prior to the earliest decision time to avoid de
 
 ## Data Contract and Extensibility
 
-Both tables share five columns: `event_id` (unique per table), `account_id`, `event_time`, `available_at`, and `units`. `units` are positive integer test units capped at `10^12` per event. Duplicate events, invalid timestamps, empty IDs, unknown accounts, or invalid `units` cause the entire batch to be rejected. Keep window sums within SQLite's signed 64-bit integer range. When no events fall in a window, `count`, `sum`, and `max` return `0`; `NULL` indicates missingness rather than zero events.
+In the built-in funds dataset, both tables share five columns: `event_id` (unique per table), `account_id`, `event_time`, `available_at`, and `units`. `units` are positive integer test units capped at `10^12` per event. Duplicate events, invalid timestamps, empty IDs, unknown accounts, or invalid `units` cause the entire batch to be rejected. Sums outside the signed 64-bit range fail. Empty windows default to `0`; nullable `min` and `max` can return `null`.
 
 Add declarations to the `FEATURES` tuple in `platform_lite/definitions.py`—for instance, keeping the original version while adding a new version with a different window (avoid embedding misleading window sizes in the feature name):
 

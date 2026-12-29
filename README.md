@@ -25,6 +25,30 @@ Linux 若只有 python3，可改用 `python3 run.py`。已有相容 pandas 和 N
 
 重跑 demo 會重建相同檔名的產物。可用 `python run.py demo --seed 19 --out out/experiment` 隔離實驗，其餘資料命令也支援相同的 `--out`。
 
+## 安裝與外部資料集
+
+在 Python 3.10+ 環境執行 `pip install .` 後，可用 `features-lite demo`、`features-lite build --config dataset.json --out custom-out`、`features-lite query <實體ID> <UTC時間> --out custom-out`、`features-lite backfill <UTC時間> --out custom-out` 和 `features-lite audit --out custom-out`。未安裝套件時也可用 `python run.py build`。資料檔相對路徑以設定檔所在目錄為基準。建庫成功後，查詢、回填與稽核直接讀取 SQLite 內的資料集及特徵定義。
+
+`dataset.json` 範例（`orders.csv` 的欄名為 `order_id,customer_id,occurred_at,visible_at,amount`）：
+
+```json
+{
+  "entity_key": "customer_id",
+  "cohort": ["001", "002"],
+  "tables": [{
+    "name": "orders", "path": "orders.csv",
+    "event_id_column": "order_id", "entity_column": "customer_id",
+    "event_time_column": "occurred_at", "available_at_column": "visible_at",
+    "columns": [{"name": "amount", "kind": "decimal", "scale": 2}]
+  }],
+  "features": [{"name": "order_total", "table": "orders", "window_s": 3600,
+                "agg": "sum", "measure": "amount"}],
+  "cutoffs": ["2026-01-02T00:00:00Z"]
+}
+```
+
+`cohort` 亦可為 `{"path":"entities.csv","column":"customer_id"}`；事件檔支援 CSV 與 JSONL。數值欄位依宣告嚴格解析，定點數使用字串與精確整數縮放儲存；文字 ID 保留前導零。支援 `count`、`sum`、`min`、`max`、`count_distinct`，以及 `filters` 中的 `eq`、`ne`、`in`。空窗口的 `min`/`max` 可設 `"empty_value": null`。
+
 ## 查詢、回填和對賬
 
 ```bash
@@ -56,7 +80,7 @@ AND known_us <= :t
 
 ## 資料契約及擴充
 
-兩表共用 event_id（表內唯一）、account_id、event_time、available_at、units 五欄。units 為正整數測試單位，單筆上限 10^12。重複事件、無效時間、空 ID、未知帳號和無效 units 拒絕整批。請保持窗口和在 SQLite 有號 64 位範圍內。無事件時 count、sum 和 max 一律回傳 0。空值表示缺漏，不代表零次。
+內建資金資料集的兩表共用 event_id（表內唯一）、account_id、event_time、available_at、units 五欄。units 為正整數測試單位，單筆上限 10^12。重複事件、無效時間、空 ID、未知帳號和無效 units 拒絕整批。超出有號 64 位範圍的總和會報錯。空窗口預設回傳 0；可空的 min／max 可回傳 null。
 
 在 platform_lite/definitions.py 的 FEATURES 元組增加宣告，例如保留原版本並新增不同窗口的版本（名稱不要暗示錯誤窗口）。
 

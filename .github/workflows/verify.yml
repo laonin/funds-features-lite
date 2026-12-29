@@ -6,12 +6,27 @@ permissions:
   contents: read
 jobs:
   check:
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        python-version: ['3.10', '3.11', '3.12', '3.13']
+        include:
+          - os: ubuntu-latest
+            python-version: '3.10'
+          - os: ubuntu-latest
+            python-version: '3.11'
+          - os: ubuntu-latest
+            python-version: '3.12'
+          - os: ubuntu-latest
+            python-version: '3.13'
+          - os: windows-latest
+            python-version: '3.13'
+          - os: macos-latest
+            python-version: '3.12'
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@v4
         with:
@@ -21,15 +36,53 @@ jobs:
           python-version: ${{ matrix.python-version }}
           cache: pip
           cache-dependency-path: requirements.txt
-      - name: Verify launcher bootstrap without pre-installed dependencies
+      - name: Verify launcher bootstrap and demo invariants
         run: |
           python run.py test
           python run.py
-          python -c "import json, sqlite3; q = json.loads(open('out/quality.json', encoding='utf-8').read()); c = sqlite3.connect('out/features.sqlite3'); n = c.execute('SELECT COUNT(*) FROM accounts').fetchone()[0]; c.close(); assert (n, q['snapshots'], q['expected_cells'], q['mismatches'], q['status']) == (100, 25, 15000, 0, 'PASS'), (n, q)"
-      - name: Verify direct execution with pre-installed dependencies
+          python - <<'PY'
+          import json
+          import sqlite3
+          from pathlib import Path
+          report = json.loads(Path("out/quality.json").read_text(encoding="utf-8"))
+          with sqlite3.connect("out/features.sqlite3") as db:
+              accounts = db.execute("SELECT COUNT(*) FROM accounts").fetchone()[0]
+          assert (accounts, report["snapshots"], report["expected_cells"],
+                  report["mismatches"], report["status"]) == (100, 25, 15000, 0, "PASS")
+          PY
+      - name: Verify installed package and external build
         run: |
-          python -m pip install -r requirements.txt
-          python run.py test
-          python run.py
-          python run.py query SIM-0000 2026-01-03T23:30:00Z --exact
-          python run.py audit
+          python -m pip install .
+          python -c "import os; os.chdir('out'); from platform_lite import Feature, initialize, audit; from importlib.resources import files; assert files('platform_lite').joinpath('quality.html').read_text(encoding='utf-8')"
+          features-lite demo --out out-packaged
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          root = Path("external-fixture")
+          root.mkdir()
+          (root / "orders.csv").write_text(
+              "order_id,customer_id,occurred_at,visible_at,amount\n"
+              "O1,001,2026-01-01T23:59:59Z,2026-01-01T23:59:59Z,1.20\n",
+              encoding="utf-8")
+          config = {
+              "entity_key": "customer_id",
+              "cohort": ["001", "002"],
+              "tables": [{"name": "orders", "path": "orders.csv",
+                          "event_id_column": "order_id", "entity_column": "customer_id",
+                          "event_time_column": "occurred_at", "available_at_column": "visible_at",
+                          "columns": [{"name": "amount", "kind": "decimal", "scale": 2}]}],
+              "features": [{"name": "total", "table": "orders", "window_s": 3600,
+                            "agg": "sum", "measure": "amount"}],
+              "cutoffs": ["2026-01-02T00:00:00Z"]}
+          (root / "dataset.json").write_text(json.dumps(config), encoding="utf-8")
+          PY
+          features-lite build --config external-fixture/dataset.json --out external-out
+          features-lite query 001 2026-01-02T00:00:00Z --out external-out
+          features-lite backfill 2026-01-02T00:10:00Z --out external-out
+          features-lite audit --out external-out
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          report = json.loads(Path("external-out/quality.json").read_text(encoding="utf-8"))
+          assert report["mismatches"] == 0 and report["status"] == "PASS"
+          PY

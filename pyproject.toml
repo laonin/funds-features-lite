@@ -1,0 +1,24 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "funds-features-lite"
+version = "0.1.0"
+description = "Offline point-in-time feature store and reconciliation"
+requires-python = ">=3.10"
+dependencies = [
+    "pandas>=2.2,<4; python_version < '3.13'",
+    "pandas>=2.2.3,<4; python_version >= '3.13'",
+    "numpy>=1.26,<3; python_version < '3.13'",
+    "numpy>=2.1,<3; python_version >= '3.13'",
+]
+
+[project.scripts]
+features-lite = "platform_lite.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["platform_lite*"]
+
+[tool.setuptools.package-data]
+platform_lite = ["quality.html"]

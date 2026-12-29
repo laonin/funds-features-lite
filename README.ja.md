@@ -25,6 +25,28 @@ Linux で `python3` のみ利用できる場合は `python3 run.py` を使用し
 
 demo を再実行すると同名ファイルが再生成されます。実験を分離したい場合は `python run.py demo --seed 19 --out out/experiment` を指定でき、他のデータコマンドも同様に `--out` に対応しています。
 
+## パッケージと外部データセット
+
+`pip install .` でインストール後、`features-lite demo` または `features-lite build --config dataset.json --out custom-out` を実行できます。`python run.py build` も使用可能です。以後の `features-lite query 001 2026-01-02T00:00:00Z --out custom-out`、`backfill`、`audit` は SQLite 内の定義を読み、設定ファイルの再指定は不要です。入力ファイルの相対パスは設定ファイルのディレクトリを基準に解決します。
+
+`orders.csv` に `order_id,customer_id,occurred_at,visible_at,amount` 列がある場合の `dataset.json` 例：
+
+```json
+{
+  "entity_key": "customer_id",
+  "cohort": ["001", "002"],
+  "tables": [{"name": "orders", "path": "orders.csv",
+              "event_id_column": "order_id", "entity_column": "customer_id",
+              "event_time_column": "occurred_at", "available_at_column": "visible_at",
+              "columns": [{"name": "amount", "kind": "decimal", "scale": 2}]}],
+  "features": [{"name": "order_total", "table": "orders", "window_s": 3600,
+                "agg": "sum", "measure": "amount"}],
+  "cutoffs": ["2026-01-02T00:00:00Z"]
+}
+```
+
+`cohort` は `{"path":"entities.csv","column":"customer_id"}` も指定できます。イベントファイルは CSV と JSONL に対応し、文字列 ID の先頭のゼロを保持します。数値は宣言された型と桁数で厳密に検証します。`count`、`sum`、`min`、`max`、`count_distinct` と構造化フィルタ `eq`、`ne`、`in` を利用できます。`min`/`max` の空ウィンドウには `"empty_value": null` を指定できます。
+
 ## クエリ・バックフィル・突合検証
 
 ```bash
@@ -56,7 +78,7 @@ AND known_us <= :t
 
 ## データ契約と拡張
 
-2 つのテーブルは `event_id`（テーブル内一意）、`account_id`、`event_time`、`available_at`、`units` の 5 列を共有します。`units` は正整数のテスト単位で、1 件あたり上限 `10^12` です。重複イベント、不正な時刻、空 ID、未知のアカウント、不正な `units` が含まれる場合、バッチ全体が拒否されます。ウィンドウ合計は SQLite の符号付き 64 ビット整数範囲内に収めてください。イベントがない場合、`count`・`sum`・`max` はすべて `0` を返します。`NULL` は欠損を表し、0 回を意味しません。
+組み込みの資金データセットでは、2 つのテーブルは `event_id`（テーブル内一意）、`account_id`、`event_time`、`available_at`、`units` の 5 列を共有します。`units` は正整数のテスト単位で、1 件あたり上限 `10^12` です。重複イベント、不正な時刻、空 ID、未知のアカウント、不正な `units` が含まれる場合、バッチ全体が拒否されます。符号付き 64 ビット整数範囲を超える合計はエラーになります。空ウィンドウの既定値は `0` で、NULL 許容の `min`/`max` は `null` を返せます。
 
 `platform_lite/definitions.py` の `FEATURES` タプルに定義を追加できます。たとえば既存バージョンを残しつつ別ウィンドウのバージョンを追加する場合（名称が誤ったウィンドウ長を示唆しないよう注意）：
 
