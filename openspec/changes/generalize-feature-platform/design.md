@@ -59,7 +59,7 @@
      - 採用 6 個 `matrix.include` 作業（`fail-fast: false`）：
        - `ubuntu-latest` × Python `3.10`、`3.11`、`3.12`、`3.13`
        - `windows-latest` × Python `3.13`
-       - `macos-latest` × Python `3.12`
+       - `macos-15-intel` × Python `3.12`（避開 GitHub 託管 `macos-latest` arm64 佇列容量瓶頸）
      - 涵蓋所有 4 個 Python 次版本與 3 大作業系統：驗證 `run.py` 無預裝依賴引導（含 Ubuntu 與 Windows `Scripts/python.exe`）、`pip install --no-build-isolation .`（或標準 `pip install .`）套件安裝、`features-lite` 命令列執行、外部 JSON+CSV/JSONL `build` 流程，以及既有 100 帳號 / 25 快照 / 15,000 值 / `mismatches=0` 驗收不變量。
 
 ## Risks / Trade-offs
